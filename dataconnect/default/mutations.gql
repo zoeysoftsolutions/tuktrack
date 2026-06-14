@@ -1,0 +1,784 @@
+# TukTrack – Complete Mutations with @auth Directives
+# Organised by module: Users · Rickshaws · Insurance · Operators · Assignments ·
+#                      Remittances · RemittanceSchedule · RemittanceWaiver · Holidays ·
+#                      Expenses · ServiceRecords · Incidents
+
+# ─────────────────────────────────────────────────────────────────────────────
+# USERS
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Register a new user (password hashing must be done client-side before calling)
+mutation CreateUser(
+  $name: String!
+  $email: String!
+  $passwordHash: String!
+  $role: String!
+) @auth(level: PUBLIC) {
+  user_insert(data: {
+    name: $name
+    email: $email
+    passwordHash: $passwordHash
+    role: $role
+  })
+}
+
+# Update profile fields (name, email, role)
+mutation UpdateUser(
+  $id: UUID!
+  $name: String
+  $email: String
+  $role: String
+) @auth(level: PUBLIC) {
+  user_update(id: $id, data: {
+    name: $name
+    email: $email
+    role: $role
+  })
+}
+
+# Change password hash (call after re-hashing client-side)
+mutation UpdateUserPassword(
+  $id: UUID!
+  $passwordHash: String!
+) @auth(level: PUBLIC) {
+  user_update(id: $id, data: {
+    passwordHash: $passwordHash
+  })
+}
+
+mutation UpdateUserLastLogin($id: UUID!, $lastLogin: Timestamp!) @auth(level: PUBLIC) {
+  user_update(id: $id, data: {
+    lastLogin: $lastLogin
+  })
+}
+
+# Soft-deactivate a user account
+mutation DeactivateUser($id: UUID!) @auth(level: PUBLIC) {
+  user_update(id: $id, data: { isActive: false })
+}
+
+# Re-activate a previously deactivated user
+mutation ReactivateUser($id: UUID!) @auth(level: PUBLIC) {
+  user_update(id: $id, data: { isActive: true })
+}
+
+# Hard-delete a user (use only for data-cleanup; prefer deactivate)
+mutation DeleteUser($id: UUID!) @auth(level: PUBLIC) {
+  user_delete(id: $id)
+}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# RICKSHAWS
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Add a new tuk-tuk to the fleet
+mutation CreateRickshaw(
+  $plateNumber: String!
+  $chassisNumber: String!
+  $logbookNumber: String!
+  $color: String
+  $model: String
+  $status: String!
+  $imageUrl: String
+  $purchaseDate: Date
+  $purchasePrice: Float
+  $vendor: String
+  $initialMileage: Int
+  $purchaseDocumentUrl: String
+) @auth(level: PUBLIC) {
+  rickshaw_insert(data: {
+    plateNumber: $plateNumber
+    chassisNumber: $chassisNumber
+    logbookNumber: $logbookNumber
+    color: $color
+    model: $model
+    status: $status
+    imageUrl: $imageUrl
+    purchaseDate: $purchaseDate
+    purchasePrice: $purchasePrice
+    vendor: $vendor
+    initialMileage: $initialMileage
+    purchaseDocumentUrl: $purchaseDocumentUrl
+  })
+}
+
+mutation CreateRickshawWithDetails(
+  # 1. Structural Identity
+  $plateNumber: String!
+  $chassisNumber: String!
+  $logbookNumber: String!
+  $model: String
+  $color: String
+  $status: String!
+  $imageUrl: String
+
+  # 2. Procurement Details
+  $vendor: String
+  $purchasePrice: Float
+  $purchaseDocumentUrl: String
+
+  # 3. Insurance Underwriting
+  $insuranceCompany: String!
+  $insurancePolicy: String!
+  $cost: Float!
+  $startDate: Date!
+  $insuranceExpiry: Date!
+  $insuranceDocumentUrl: String
+) @auth(level: PUBLIC) {
+  
+  # Insert Step A: Rickshaw Primary Entry
+  rickshaw_insert(data: {
+    plateNumber: $plateNumber
+    chassisNumber: $chassisNumber
+    logbookNumber: $logbookNumber
+    model: $model
+    color: $color
+    status: $status
+    imageUrl: $imageUrl
+    vendor: $vendor
+    purchasePrice: $purchasePrice
+    purchaseDocumentUrl: $purchaseDocumentUrl
+  })
+
+  # Insert Step B: Insurance Linked Entry
+  insuranceCover_insert(data: {
+    rickshaw: { plateNumber: $plateNumber }
+    insuranceCompany: $insuranceCompany
+    insurancePolicy: $insurancePolicy
+    cost: $cost
+    startDate: $startDate
+    insuranceExpiry: $insuranceExpiry
+    insuranceDocumentUrl: $insuranceDocumentUrl
+  })
+}
+
+mutation CreateRickshawWithInsurance(
+  # Rickshaw Parameters
+  $plateNumber: String!
+  $chassisNumber: String!
+  $logbookNumber: String!
+  $color: String
+  $model: String
+  $status: String!
+  $imageUrl: String
+
+  # Insurance Parameters
+  $insuranceCompany: String!
+  $insurancePolicy: String!
+  $cost: Float!
+  $startDate: Date!
+  $insuranceExpiry: Date!
+  $insuranceDocumentUrl: String
+) @auth(level: PUBLIC) {
+  
+  # Step 1: Insert into the Rickshaw Table
+  rickshaw_insert(data: {
+    plateNumber: $plateNumber
+    chassisNumber: $chassisNumber
+    logbookNumber: $logbookNumber
+    color: $color
+    model: $model
+    status: $status
+    imageUrl: $imageUrl
+  })
+
+  # Step 2: Insert into the InsuranceCover Table using the plate number link
+  insuranceCover_insert(data: {
+    rickshaw: { plateNumber: $plateNumber }
+    insuranceCompany: $insuranceCompany
+    insurancePolicy: $insurancePolicy
+    cost: $cost
+    startDate: $startDate
+    insuranceExpiry: $insuranceExpiry
+    insuranceDocumentUrl: $insuranceDocumentUrl
+  })
+}
+
+# Update any editable detail on a rickshaw
+mutation UpdateRickshaw(
+  $plateNumber: String!
+  $color: String
+  $model: String
+  $imageUrl: String
+  $purchaseDocumentUrl: String
+  $vendor: String
+  $purchaseDate: Date
+  $purchasePrice: Float
+) @auth(level: PUBLIC) {
+  rickshaw_update(key: { plateNumber: $plateNumber }, data: {
+    color: $color
+    model: $model
+    imageUrl: $imageUrl
+    purchaseDocumentUrl: $purchaseDocumentUrl
+    vendor: $vendor
+    purchaseDate: $purchaseDate
+    purchasePrice: $purchasePrice
+  })
+}
+
+# Transition vehicle status (ACTIVE | UNDER_REPAIR | INACTIVE | SOLD)
+mutation UpdateRickshawStatus(
+  $plateNumber: String!
+  $status: String!
+) @auth(level: PUBLIC) {
+  rickshaw_update(key: { plateNumber: $plateNumber }, data: { status: $status })
+}
+
+# Attach or replace the vehicle photo URL
+mutation UpdateRickshawImage(
+  $plateNumber: String!
+  $imageUrl: String!
+) @auth(level: PUBLIC) {
+  rickshaw_update(key: { plateNumber: $plateNumber }, data: { imageUrl: $imageUrl })
+}
+
+# Attach or replace the purchase/logbook document URL
+mutation UpdateRickshawDocument(
+  $plateNumber: String!
+  $purchaseDocumentUrl: String!
+) @auth(level: PUBLIC) {
+  rickshaw_update(key: { plateNumber: $plateNumber }, data: { purchaseDocumentUrl: $purchaseDocumentUrl })
+}
+
+# Permanently remove a rickshaw record (only after all FK references are cleared)
+mutation DeleteRickshaw($plateNumber: String!) @auth(level: PUBLIC) {
+  rickshaw_delete(key: { plateNumber: $plateNumber })
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HOLIDAYS
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Add a public holiday (keyed by date, so each date is unique)
+mutation CreateHoliday(
+  $date: Date!
+  $name: String!
+  $description: String
+  $isRecurringAnnually: Boolean
+) @auth(level: PUBLIC) {
+  holiday_insert(data: {
+    date: $date
+    name: $name
+    description: $description
+    isRecurringAnnually: $isRecurringAnnually
+  })
+}
+
+# Update holiday metadata (name, description, recurrence flag)
+mutation UpdateHoliday(
+  $date: Date!
+  $name: String
+  $description: String
+  $isRecurringAnnually: Boolean
+) @auth(level: PUBLIC) {
+  holiday_update(key: { date: $date }, data: {
+    name: $name
+    description: $description
+    isRecurringAnnually: $isRecurringAnnually
+  })
+}
+
+# Remove a holiday entry
+mutation DeleteHoliday($date: Date!) @auth(level: PUBLIC) {
+  holiday_delete(key: { date: $date })
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# INSURANCE COVERS
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Record a new insurance policy for a rickshaw
+mutation CreateInsuranceCover(
+  $rickshawPlateNumber: String!
+  $insuranceCompany: String!
+  $insurancePolicy: String!
+  $cost: Float!
+  $startDate: Date!
+  $insuranceExpiry: Date!
+  $insuranceDocumentUrl: String
+) @auth(level: PUBLIC) {
+  insuranceCover_insert(data: {
+    rickshaw: { plateNumber: $rickshawPlateNumber }
+    insuranceCompany: $insuranceCompany
+    insurancePolicy: $insurancePolicy
+    cost: $cost
+    startDate: $startDate
+    insuranceExpiry: $insuranceExpiry
+    insuranceDocumentUrl: $insuranceDocumentUrl
+  })
+}
+
+# Update policy details (e.g. after renewal)
+mutation UpdateInsuranceCover(
+  $id: UUID!
+  $insuranceCompany: String
+  $insurancePolicy: String
+  $cost: Float
+  $startDate: Date
+  $insuranceExpiry: Date
+  $insuranceDocumentUrl: String
+) @auth(level: PUBLIC) {
+  insuranceCover_update(id: $id, data: {
+    insuranceCompany: $insuranceCompany
+    insurancePolicy: $insurancePolicy
+    cost: $cost
+    startDate: $startDate
+    insuranceExpiry: $insuranceExpiry
+    insuranceDocumentUrl: $insuranceDocumentUrl
+  })
+}
+
+# Attach or replace the scanned insurance certificate
+mutation UpdateInsuranceCoverDocument(
+  $id: UUID!
+  $insuranceDocumentUrl: String!
+) @auth(level: PUBLIC) {
+  insuranceCover_update(id: $id, data: { insuranceDocumentUrl: $insuranceDocumentUrl })
+}
+
+# Remove an insurance record (e.g. entered by mistake)
+mutation DeleteInsuranceCover($id: UUID!) @auth(level: PUBLIC) {
+  insuranceCover_delete(id: $id)
+}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OPERATORS
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Register a new tuk-tuk operator / driver
+mutation CreateOperator(
+  $operatorId: String!
+  $name: String!
+  $licenseNumber: String!
+  $licenseExpiry: Date!
+  $phoneNumber: String
+  $avatarUrl: String
+  $licenseDocumentUrl: String
+) @auth(level: PUBLIC) {
+  operator_insert(data: {
+    operatorId: $operatorId
+    name: $name
+    licenseNumber: $licenseNumber
+    licenseExpiry: $licenseExpiry
+    phoneNumber: $phoneNumber
+    avatarUrl: $avatarUrl
+    licenseDocumentUrl: $licenseDocumentUrl
+  })
+}
+
+# Update operator profile (name, phone, license details)
+mutation UpdateOperator(
+  $id: UUID!
+  $name: String
+  $phoneNumber: String
+  $licenseNumber: String
+  $licenseExpiry: Date
+) @auth(level: PUBLIC) {
+  operator_update(id: $id, data: {
+    name: $name
+    phoneNumber: $phoneNumber
+    licenseNumber: $licenseNumber
+    licenseExpiry: $licenseExpiry
+  })
+}
+
+# Attach or replace the operators profile photo
+mutation UpdateOperatorAvatar(
+  $id: UUID!
+  $avatarUrl: String!
+) @auth(level: PUBLIC) {
+  operator_update(id: $id, data: { avatarUrl: $avatarUrl })
+}
+
+# Attach or replace the scanned driving licence document
+mutation UpdateOperatorLicenseDocument(
+  $id: UUID!
+  $licenseDocumentUrl: String!
+) @auth(level: PUBLIC) {
+  operator_update(id: $id, data: { licenseDocumentUrl: $licenseDocumentUrl })
+}
+
+# Renew driving licence (number and expiry can both change)
+mutation RenewOperatorLicense(
+  $id: UUID!
+  $licenseNumber: String!
+  $licenseExpiry: Date!
+  $licenseDocumentUrl: String
+) @auth(level: PUBLIC) {
+  operator_update(id: $id, data: {
+    licenseNumber: $licenseNumber
+    licenseExpiry: $licenseExpiry
+    licenseDocumentUrl: $licenseDocumentUrl
+  })
+}
+
+# Soft-deactivate operator (e.g. suspended, resigned)
+mutation DeactivateOperator($id: UUID!) @auth(level: PUBLIC) {
+  operator_update(id: $id, data: { isActive: false })
+}
+
+# Re-activate a previously deactivated operator
+mutation ReactivateOperator($id: UUID!) @auth(level: PUBLIC) {
+  operator_update(id: $id, data: { isActive: true })
+}
+
+# Hard-delete operator record (only when no assignments remain)
+mutation DeleteOperator($id: UUID!) @auth(level: PUBLIC) {
+  operator_delete(id: $id)
+}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ASSIGNMENTS  (operator ↔ rickshaw pairings)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Assign an operator to a rickshaw from a given start date
+mutation CreateAssignment(
+  $operatorId: UUID!
+  $rickshawPlateNumber: String!
+  $startDate: Date!
+) @auth(level: PUBLIC) {
+  assignment_insert(data: {
+    operator: { id: $operatorId }
+    rickshaw: { plateNumber: $rickshawPlateNumber }
+    startDate: $startDate
+  })
+}
+
+# Close an assignment (operator stops driving this rickshaw)
+mutation EndAssignment(
+  $id: UUID!
+  $endDate: Date!
+) @auth(level: PUBLIC) {
+  assignment_update(id: $id, data: { endDate: $endDate })
+}
+
+# Correct a start date entered in error
+mutation UpdateAssignmentStartDate(
+  $id: UUID!
+  $startDate: Date!
+) @auth(level: PUBLIC) {
+  assignment_update(id: $id, data: { startDate: $startDate })
+}
+
+# Remove an erroneous assignment record
+mutation DeleteAssignment($id: UUID!) @auth(level: PUBLIC) {
+  assignment_delete(id: $id)
+}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# REMITTANCES  (daily payments from operators)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Record a remittance payment for a rickshaw
+mutation CreateRemittance(
+  $rickshawPlateNumber: String!
+  $expectedAmount: Float!
+  $amountPaid: Float!
+  $paymentDate: Date!
+  $mpesaTransactionId: String
+  $mpesaConfirmationCode: String
+  $senderPhoneNumber: String
+) @auth(level: PUBLIC) {
+  remittance_insert(data: {
+    rickshaw: { plateNumber: $rickshawPlateNumber }
+    expectedAmount: $expectedAmount
+    amountPaid: $amountPaid
+    paymentDate: $paymentDate
+    mpesaTransactionId: $mpesaTransactionId
+    mpesaConfirmationCode: $mpesaConfirmationCode
+    senderPhoneNumber: $senderPhoneNumber
+  })
+}
+
+# Update payment record (e.g. correct an amount or add M-Pesa details later)
+mutation UpdateRemittance(
+  $id: UUID!
+  $amountPaid: Float
+  $expectedAmount: Float
+  $mpesaTransactionId: String
+  $mpesaConfirmationCode: String
+  $senderPhoneNumber: String
+  $paymentDate: Date
+) @auth(level: PUBLIC) {
+  remittance_update(id: $id, data: {
+    amountPaid: $amountPaid
+    expectedAmount: $expectedAmount
+    mpesaTransactionId: $mpesaTransactionId
+    mpesaConfirmationCode: $mpesaConfirmationCode
+    senderPhoneNumber: $senderPhoneNumber
+    paymentDate: $paymentDate
+  })
+}
+
+# Delete an erroneously recorded remittance
+mutation DeleteRemittance($id: UUID!) @auth(level: PUBLIC) {
+  remittance_delete(id: $id)
+}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# REMITTANCE SCHEDULES  (expected amounts by day type)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Create a recurring or one-off remittance rate rule
+mutation CreateRemittanceSchedule(
+  $dayType: String!
+  $specificDate: Date
+  $expectedAmount: Float!
+  $note: String
+  $effectiveFrom: Date!
+  $effectiveTo: Date
+) @auth(level: PUBLIC) {
+  remittanceSchedule_insert(data: {
+    dayType: $dayType
+    specificDate: $specificDate
+    expectedAmount: $expectedAmount
+    note: $note
+    effectiveFrom: $effectiveFrom
+    effectiveTo: $effectiveTo
+  })
+}
+
+# Update a schedule rule (e.g. adjust the rate or close the effective window)
+mutation UpdateRemittanceSchedule(
+  $id: UUID!
+  $expectedAmount: Float
+  $note: String
+  $effectiveFrom: Date
+  $effectiveTo: Date
+) @auth(level: PUBLIC) {
+  remittanceSchedule_update(id: $id, data: {
+    expectedAmount: $expectedAmount
+    note: $note
+    effectiveFrom: $effectiveFrom
+    effectiveTo: $effectiveTo
+  })
+}
+
+# Close a schedule rule by setting its end date (supersede with a new one)
+mutation ExpireRemittanceSchedule(
+  $id: UUID!
+  $effectiveTo: Date!
+) @auth(level: PUBLIC) {
+  remittanceSchedule_update(id: $id, data: { effectiveTo: $effectiveTo })
+}
+
+# Remove a schedule rule
+mutation DeleteRemittanceSchedule($id: UUID!) @auth(level: PUBLIC) {
+  remittanceSchedule_delete(id: $id)
+}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# REMITTANCE WAIVERS  (excused non-payment days per rickshaw)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Grant a waiver for a specific rickshaw on a specific date
+mutation CreateRemittanceWaiver(
+  $rickshawPlateNumber: String!
+  $waiverDate: Date!
+  $reason: String!
+) @auth(level: PUBLIC) {
+  remittanceWaiver_insert(data: {
+    rickshaw: { plateNumber: $rickshawPlateNumber }
+    waiverDate: $waiverDate
+    reason: $reason
+  })
+}
+
+# Correct the reason text on an existing waiver
+mutation UpdateRemittanceWaiverReason(
+  $id: UUID!
+  $reason: String!
+) @auth(level: PUBLIC) {
+  remittanceWaiver_update(id: $id, data: { reason: $reason })
+}
+
+# Revoke a waiver (e.g. granted in error)
+mutation DeleteRemittanceWaiver($id: UUID!) @auth(level: PUBLIC) {
+  remittanceWaiver_delete(id: $id)
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# EXPENSES
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Log a business expense (optionally tied to a specific rickshaw)
+mutation CreateExpense(
+  $rickshawPlateNumber: String
+  $description: String!
+  $amount: Float!
+  $expenseDate: Date!
+  $category: String!
+) @auth(level: PUBLIC) {
+  expense_insert(data: {
+    rickshaw: { plateNumber: $rickshawPlateNumber }
+    description: $description
+    amount: $amount
+    expenseDate: $expenseDate
+    category: $category
+  })
+}
+
+# Edit an existing expense entry
+mutation UpdateExpense(
+  $id: UUID!
+  $description: String
+  $amount: Float
+  $expenseDate: Date
+  $category: String
+) @auth(level: PUBLIC) {
+  expense_update(id: $id, data: {
+    description: $description
+    amount: $amount
+    expenseDate: $expenseDate
+    category: $category
+  })
+}
+
+# Re-assign (or unlink) a rickshaw on an expense record
+mutation UpdateExpenseRickshaw(
+  $id: UUID!
+  $rickshawPlateNumber: String
+) @auth(level: PUBLIC) {
+  expense_update(id: $id, data: {
+    rickshaw: { plateNumber: $rickshawPlateNumber }
+  })
+}
+
+# Delete an expense record
+mutation DeleteExpense($id: UUID!) @auth(level: PUBLIC) {
+  expense_delete(id: $id)
+}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SERVICE RECORDS
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Log a maintenance / service event for a rickshaw
+mutation CreateServiceRecord(
+  $rickshawPlateNumber: String!
+  $serviceType: String!
+  $description: String!
+  $mileageAtService: Int!
+  $cost: Float!
+  $serviceDate: Date!
+  $mechanicName: String
+  $receiptUrl: String
+) @auth(level: PUBLIC) {
+  serviceRecord_insert(data: {
+    rickshaw: { plateNumber: $rickshawPlateNumber }
+    serviceType: $serviceType
+    description: $description
+    mileageAtService: $mileageAtService
+    cost: $cost
+    serviceDate: $serviceDate
+    mechanicName: $mechanicName
+    receiptUrl: $receiptUrl
+  })
+}
+
+# Correct or supplement a service record
+mutation UpdateServiceRecord(
+  $id: UUID!
+  $serviceType: String
+  $description: String
+  $mileageAtService: Int
+  $cost: Float
+  $serviceDate: Date
+  $mechanicName: String
+  $receiptUrl: String
+) @auth(level: PUBLIC) {
+  serviceRecord_update(id: $id, data: {
+    serviceType: $serviceType
+    description: $description
+    mileageAtService: $mileageAtService
+    cost: $cost
+    serviceDate: $serviceDate
+    mechanicName: $mechanicName
+    receiptUrl: $receiptUrl
+  })
+}
+
+# Attach or replace a scanned receipt for the service
+mutation UpdateServiceRecordReceipt(
+  $id: UUID!
+  $receiptUrl: String!
+) @auth(level: PUBLIC) {
+  serviceRecord_update(id: $id, data: { receiptUrl: $receiptUrl })
+}
+
+# Remove a service record entered in error
+mutation DeleteServiceRecord($id: UUID!) @auth(level: PUBLIC) {
+  serviceRecord_delete(id: $id)
+}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# INCIDENTS
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Report a new incident (accident, breakdown, theft, etc.)
+mutation CreateIncident(
+  $rickshawPlateNumber: String!
+  $operatorId: UUID
+  $type: String!
+  $description: String!
+  $incidentDate: Date!
+  $location: String
+  $costIncurred: Float
+) @auth(level: PUBLIC) {
+  incident_insert(data: {
+    rickshaw: { plateNumber: $rickshawPlateNumber }
+    operator: { id: $operatorId }
+    type: $type
+    description: $description
+    incidentDate: $incidentDate
+    location: $location
+    costIncurred: $costIncurred
+  })
+}
+
+# Update incident details (description, location, cost)
+mutation UpdateIncident(
+  $id: UUID!
+  $type: String
+  $description: String
+  $location: String
+  $costIncurred: Float
+  $incidentDate: Date
+) @auth(level: PUBLIC) {
+  incident_update(id: $id, data: {
+    type: $type
+    description: $description
+    location: $location
+    costIncurred: $costIncurred
+    incidentDate: $incidentDate
+  })
+}
+
+# Mark an incident as resolved
+mutation ResolveIncident(
+  $id: UUID!
+  $costIncurred: Float
+) @auth(level: PUBLIC) {
+  incident_update(id: $id, data: {
+    isResolved: true
+    costIncurred: $costIncurred
+  })
+}
+
+# Re-open a previously resolved incident
+mutation ReopenIncident($id: UUID!) @auth(level: PUBLIC) {
+  incident_update(id: $id, data: { isResolved: false })
+}
+
+# Delete an incident record
+mutation DeleteIncident($id: UUID!) @auth(level: PUBLIC) {
+  incident_delete(id: $id)
+}

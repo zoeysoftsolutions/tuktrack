@@ -1,0 +1,8 @@
+connectorId: default
+generate:
+  javascriptSdk:
+    - outputDir: ..\..\src\generated\dataconnect
+      package: "@dataconnect/generated"
+      packageJsonDir: ..\..
+      react: false
+      angular: false

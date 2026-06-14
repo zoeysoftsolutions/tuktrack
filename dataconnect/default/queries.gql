@@ -1,0 +1,810 @@
+# =============================================================================
+#                          TUKTRACK QUERY SUITE
+# =============================================================================
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. RICKSHAWS
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Get a single rickshaw cleanly by its custom key wrapper
+query GetRickshawByPlate($plateNumber: String!) @auth(level: PUBLIC) {
+  rickshaw(key: { plateNumber: $plateNumber }) {
+    plateNumber
+    chassisNumber
+    logbookNumber
+    color
+    model
+    status
+    imageUrl
+    purchaseDate
+    purchasePrice
+    vendor
+    initialMileage
+    purchaseDocumentUrl
+    createdAt
+  }
+}
+
+# List every vehicle in the system database
+query ListAllRickshaws @auth(level: PUBLIC) {
+  rickshaws(orderBy: [{ plateNumber: ASC }]) {
+    plateNumber
+    model
+    color
+    status
+    imageUrl
+  }
+}
+
+# Filter vehicles instantly by fleet operational states (e.g., ACTIVE, UNDER_REPAIR)
+query ListRickshawsByStatus($status: String!) @auth(level: PUBLIC) {
+  rickshaws(where: { status: { eq: $status } }, orderBy: [{ plateNumber: ASC }]) {
+    plateNumber
+    model
+    color
+    purchaseDate
+    initialMileage
+  }
+}
+
+# All vehicles combined with who is driving them right now
+query ListRickshawsWithCurrentOperator @auth(level: PUBLIC) {
+  rickshaws(orderBy: [{ plateNumber: ASC }]) {
+    plateNumber
+    model
+    status
+    assignments_on_rickshaw(where: { endDate: { eq: null } }) {
+      startDate
+      operator {
+        id
+        operatorId
+        name
+        phoneNumber
+      }
+    }
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. OPERATORS
+# ─────────────────────────────────────────────────────────────────────────────
+
+query GetOperatorById($id: UUID!) @auth(level: PUBLIC) {
+  operator(id: $id) {
+    id
+    operatorId
+    name
+    licenseNumber
+    licenseExpiry
+    isActive
+    phoneNumber
+    avatarUrl
+    licenseDocumentUrl
+    createdAt
+  }
+}
+
+query ListAllOperators @auth(level: PUBLIC) {
+  operators(orderBy: [{ name: ASC }]) {
+    id
+    operatorId
+    name
+    phoneNumber
+    isActive
+  }
+}
+
+query ListOperatorsByActivityStatus($isActive: Boolean!) @auth(level: PUBLIC) {
+  operators(where: { isActive: { eq: $isActive } }, orderBy: [{ name: ASC }]) {
+    id
+    operatorId
+    name
+    licenseNumber
+    licenseExpiry
+    phoneNumber
+  }
+}
+
+query GetOperatorWithCurrentAssignment($id: UUID!) @auth(level: PUBLIC) {
+  operator(id: $id) {
+    id
+    name
+    operatorId
+    phoneNumber
+    assignments_on_operator(where: { endDate: { eq: null } }) {
+      id
+      startDate
+      rickshaw {
+        plateNumber
+        model
+        status
+      }
+    }
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. ASSIGNMENTS
+# ─────────────────────────────────────────────────────────────────────────────
+
+query GetActiveAssignmentForRickshaw($plateNumber: String!) @auth(level: PUBLIC) {
+  assignments(
+    where: { rickshaw: { plateNumber: { eq: $plateNumber } }, endDate: { eq: null } }
+  ) {
+    id
+    startDate
+    createdAt
+    operator {
+      id
+      operatorId
+      name
+      phoneNumber
+    }
+  }
+}
+
+query GetAssignmentHistoryForRickshaw($plateNumber: String!) @auth(level: PUBLIC) {
+  assignments(
+    where: { rickshaw: { plateNumber: { eq: $plateNumber } } }
+    orderBy: [{ startDate: DESC }]
+  ) {
+    id
+    startDate
+    endDate
+    operator {
+      operatorId
+      name
+    }
+  }
+}
+
+query GetActiveAssignmentForOperator($operatorId: UUID!) @auth(level: PUBLIC) {
+  assignments(
+    where: { operator: { id: { eq: $operatorId } }, endDate: { eq: null } }
+  ) {
+    id
+    startDate
+    rickshaw {
+      plateNumber
+      model
+      status
+    }
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. REMITTANCES
+# ─────────────────────────────────────────────────────────────────────────────
+
+query ListRemittancesByRickshawAndDateRange(
+  $plateNumber: String!
+  $startDate: Date!
+  $endDate: Date!
+) @auth(level: PUBLIC) {
+  remittances(
+    where: {
+      rickshaw: { plateNumber: { eq: $plateNumber } }
+      paymentDate: { ge: $startDate, le: $endDate }
+    }
+    orderBy: [{ paymentDate: DESC }]
+  ) {
+    id
+    expectedAmount
+    amountPaid
+    paymentDate
+    mpesaConfirmationCode
+  }
+}
+
+query ListAllRemittancesInDateRange($startDate: Date!, $endDate: Date!) @auth(level: PUBLIC) {
+  remittances(
+    where: { paymentDate: { ge: $startDate, le: $endDate } }
+    orderBy: [{ paymentDate: DESC }, { createdAt: DESC }]
+  ) {
+    id
+    paymentDate
+    expectedAmount
+    amountPaid
+    mpesaConfirmationCode
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+query GetTodayRemittances($today: Date!) @auth(level: PUBLIC) {
+  remittances(where: { paymentDate: { eq: $today } }, orderBy: [{ createdAt: DESC }]) {
+    id
+    amountPaid
+    expectedAmount
+    mpesaConfirmationCode
+    senderPhoneNumber
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+# FIX: Streamlined to retrieve historical payment arrays safely so your Vue client logic 
+# can cleanly calculate shortfalls (e.g., matching item.amountPaid < item.expectedAmount)
+query GetRemittanceShortfalls($startDate: Date!, $endDate: Date!) @auth(level: PUBLIC) {
+  remittances(
+    where: { paymentDate: { ge: $startDate, le: $endDate } }
+    orderBy: [{ paymentDate: DESC }]
+  ) {
+    id
+    paymentDate
+    expectedAmount
+    amountPaid
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. REMITTANCE SCHEDULES
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Evaluate specific rule profiles applying on target execution context windows
+query GetActiveScheduleForDate($targetDate: Date!) @auth(level: PUBLIC) {
+  remittanceSchedules(
+    where: {
+      _and: [
+        { effectiveFrom: { le: $targetDate } }
+        { _or: [
+            { effectiveTo: { eq: null } }
+            { effectiveTo: { ge: $targetDate } }
+          ]
+        }
+      ]
+    }
+  ) {
+    id
+    dayType
+    specificDate
+    expectedAmount
+    note
+  }
+}
+
+query ListAllRemittanceSchedules @auth(level: PUBLIC) {
+  remittanceSchedules(orderBy: [{ effectiveFrom: DESC }]) {
+    id
+    dayType
+    specificDate
+    expectedAmount
+    effectiveFrom
+    effectiveTo
+    note
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. REMITTANCE WAIVERS
+# ─────────────────────────────────────────────────────────────────────────────
+
+query ListWaiversByRickshaw($plateNumber: String!) @auth(level: PUBLIC) {
+  remittanceWaivers(
+    where: { rickshaw: { plateNumber: { eq: $plateNumber } } }
+    orderBy: [{ waiverDate: DESC }]
+  ) {
+    id
+    waiverDate
+    reason
+    createdAt
+  }
+}
+
+query CheckWaiverForRickshawOnDate($plateNumber: String!, $targetDate: Date!) @auth(level: PUBLIC) {
+  remittanceWaivers(
+    where: { rickshaw: { plateNumber: { eq: $plateNumber } }, waiverDate: { eq: $targetDate } }
+  ) {
+    id
+    reason
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. HOLIDAYS
+# ─────────────────────────────────────────────────────────────────────────────
+
+query ListAllHolidays @auth(level: PUBLIC) {
+  holidays(orderBy: [{ date: ASC }]) {
+    date
+    name
+    description
+    isRecurringAnnually
+  }
+}
+
+# FIX: Re-configured to utilize unique key object constraints
+query GetHolidayByDate($date: Date!) @auth(level: PUBLIC) {
+  holiday(key: { date: $date }) {
+    date
+    name
+    description
+  }
+}
+
+query ListUpcomingHolidays($currentDate: Date!) @auth(level: PUBLIC) {
+  holidays(where: { date: { ge: $currentDate } }, orderBy: [{ date: ASC }]) {
+    date
+    name
+    description
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 8. EXPENSES
+# ─────────────────────────────────────────────────────────────────────────────
+
+query ListAllExpenses @auth(level: PUBLIC) {
+  expenses(orderBy: [{ expenseDate: DESC }]) {
+    id
+    description
+    amount
+    expenseDate
+    category
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+query ListExpensesByRickshaw($plateNumber: String!) @auth(level: PUBLIC) {
+  expenses(
+    where: { rickshaw: { plateNumber: { eq: $plateNumber } } }
+    orderBy: [{ expenseDate: DESC }]
+  ) {
+    id
+    description
+    amount
+    expenseDate
+    category
+  }
+}
+
+query ListExpensesByCategory($category: String!) @auth(level: PUBLIC) {
+  expenses(where: { category: { eq: $category } }, orderBy: [{ expenseDate: DESC }]) {
+    id
+    description
+    amount
+    expenseDate
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+query ListExpensesByDateRange($startDate: Date!, $endDate: Date!) @auth(level: PUBLIC) {
+  expenses(
+    where: { expenseDate: { ge: $startDate, le: $endDate } }
+    orderBy: [{ expenseDate: DESC }]
+  ) {
+    id
+    description
+    amount
+    expenseDate
+    category
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 9. SERVICE RECORDS
+# ─────────────────────────────────────────────────────────────────────────────
+
+query ListServiceRecordsByRickshaw($plateNumber: String!) @auth(level: PUBLIC) {
+  serviceRecords(
+    where: { rickshaw: { plateNumber: { eq: $plateNumber } } }
+    orderBy: [{ serviceDate: DESC }]
+  ) {
+    id
+    serviceType
+    description
+    mileageAtService
+    cost
+    serviceDate
+    mechanicName
+    receiptUrl
+  }
+}
+
+query ListServiceRecordsByDateRange($startDate: Date!, $endDate: Date!) @auth(level: PUBLIC) {
+  serviceRecords(where: { serviceDate: { ge: $startDate, le: $endDate } }, orderBy: [{ serviceDate: DESC }]) {
+    id
+    serviceType
+    cost
+    serviceDate
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+query GetLastServiceForRickshaw($plateNumber: String!) @auth(level: PUBLIC) {
+  serviceRecords(
+    where: { rickshaw: { plateNumber: { eq: $plateNumber } } }
+    orderBy: [{ serviceDate: DESC }]
+    limit: 1
+  ) {
+    id
+    serviceType
+    mileageAtService
+    serviceDate
+    description
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 10. INSURANCE
+# ─────────────────────────────────────────────────────────────────────────────
+
+query GetCurrentInsuranceCoverForRickshaw($plateNumber: String!, $today: Date!) @auth(level: PUBLIC) {
+  insuranceCovers(
+    where: {
+      rickshaw: { plateNumber: { eq: $plateNumber } }
+      startDate: { le: $today }
+      insuranceExpiry: { ge: $today }
+    }
+    limit: 1
+  ) {
+    id
+    insuranceCompany
+    insurancePolicy
+    cost
+    insuranceExpiry
+    insuranceDocumentUrl
+  }
+}
+
+query ListAllInsuranceCovers @auth(level: PUBLIC) {
+  insuranceCovers(orderBy: [{ insuranceExpiry: DESC }]) {
+    id
+    insuranceCompany
+    insurancePolicy
+    insuranceExpiry
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+query ListInsuranceExpiringSoon($expiryThresholdDate: Date!) @auth(level: PUBLIC) {
+  insuranceCovers(
+    where: { insuranceExpiry: { le: $expiryThresholdDate } }
+    orderBy: [{ insuranceExpiry: ASC }]
+  ) {
+    id
+    insuranceCompany
+    insurancePolicy
+    insuranceExpiry
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 11. INCIDENTS
+# ─────────────────────────────────────────────────────────────────────────────
+
+query ListAllIncidents @auth(level: PUBLIC) {
+  incidents(orderBy: [{ incidentDate: DESC }]) {
+    id
+    type
+    description
+    isResolved
+    incidentDate
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+query ListIncidentsByRickshaw($plateNumber: String!) @auth(level: PUBLIC) {
+  incidents(
+    where: { rickshaw: { plateNumber: { eq: $plateNumber } } }
+    orderBy: [{ incidentDate: DESC }]
+  ) {
+    id
+    type
+    description
+    isResolved
+    incidentDate
+    costIncurred
+  }
+}
+
+query ListUnresolvedIncidents @auth(level: PUBLIC) {
+  incidents(where: { isResolved: { eq: false } }, orderBy: [{ incidentDate: DESC }]) {
+    id
+    type
+    description
+    incidentDate
+    location
+    rickshaw {
+      plateNumber
+    }
+    operator {
+      id
+      name
+    }
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 12. USERS
+# ─────────────────────────────────────────────────────────────────────────────
+
+query GetUserById($id: UUID!) @auth(level: PUBLIC) {
+  user(id: $id) {
+    id
+    name
+    email
+    role
+    isActive
+    lastLogin
+  }
+}
+
+query GetUserByEmail($email: String!) @auth(level: PUBLIC) {
+  users(where: { email: { eq: $email } }) {
+    id
+    name
+    email
+    passwordHash
+    role
+    isActive
+  }
+}
+
+query ListAllUsers @auth(level: PUBLIC) {
+  users(orderBy: [{ name: ASC }]) {
+    id
+    name
+    email
+    role
+    isActive
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 13. DASHBOARD METRICS AGGREGATION HOOKS
+# ─────────────────────────────────────────────────────────────────────────────
+
+query GetDashboardFleetSummary @auth(level: PUBLIC) {
+  rickshaws {
+    plateNumber
+    status
+  }
+}
+
+query GetDashboardTodayRemittances($today: Date!) @auth(level: PUBLIC) {
+  remittances(where: { paymentDate: { eq: $today } }) {
+    expectedAmount
+    amountPaid
+  }
+}
+
+query GetDashboardRecentActivity @auth(level: PUBLIC) {
+  incidents(orderBy: [{ createdAt: DESC }], limit: 5) {
+    createdAt
+    type
+    description
+    rickshaw { plateNumber }
+  }
+  remittances(orderBy: [{ createdAt: DESC }], limit: 5) {
+    createdAt
+    amountPaid
+    rickshaw { plateNumber }
+  }
+}
+
+query GetDashboardSystemAlerts($today: Date!, $insuranceWarningDate: Date!) @auth(level: PUBLIC) {
+  insuranceCovers(where: { insuranceExpiry: { le: $insuranceWarningDate, ge: $today } }) {
+    insuranceExpiry
+    rickshaw { plateNumber }
+  }
+  incidents(where: { isResolved: { eq: false } }) {
+    type
+    incidentDate
+    rickshaw { plateNumber }
+  }
+  operators(where: { licenseExpiry: { le: $insuranceWarningDate }, isActive: { eq: true } }) {
+    name
+    licenseExpiry
+  }
+}
+
+# ==========================================
+# 1. FINANCIAL PERFORMANCE REPORTS
+# ==========================================
+
+# Report: Revenue Yield vs. Expected & Profit/Loss Base
+query GetFinancialOverview($startDate: Date!, $endDate: Date!) {
+  remittances(where: { paymentDate: { ge: $startDate, le: $endDate } }, orderBy: [{ paymentDate: DESC }]) {
+    id
+    expectedAmount
+    amountPaid
+    paymentDate
+    mpesaConfirmationCode
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+# Report: Expense Breakdown
+query GetExpenseBreakdown($startDate: Date!, $endDate: Date!) {
+  expenses(where: { expenseDate: { ge: $startDate, le: $endDate } }, orderBy: [{ expenseDate: DESC }]) {
+    id
+    category
+    amount
+    expenseDate
+    description
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+# Report: Waiver Impact Analysis
+query GetWaiverImpact($startDate: Date!, $endDate: Date!) {
+  remittanceWaivers(where: { waiverDate: { ge: $startDate, le: $endDate } }, orderBy: [{ waiverDate: DESC }]) {
+    id
+    waiverDate
+    reason
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+
+# ==========================================
+# 2. FLEET HEALTH & OPERATIONS REPORTS
+# ==========================================
+
+# Report: Asset Utilization
+query GetAssetUtilization {
+  rickshaws(orderBy: [{ status: ASC }]) {
+    plateNumber
+    model
+    status
+    initialMileage
+  }
+  assignments(orderBy: [{ startDate: DESC }]) {
+    id
+    startDate
+    endDate
+    rickshaw {
+      plateNumber
+    }
+    operator {
+      name
+    }
+  }
+}
+
+# Report: Maintenance & Service History
+query GetServiceHistory($plateNumber: String) {
+  serviceRecords(
+    where: { rickshaw: { plateNumber: { eq: $plateNumber } } }
+    orderBy: [{ serviceDate: DESC }]
+  ) {
+    serviceType
+    description
+    mileageAtService
+    cost
+    serviceDate
+    mechanicName
+    rickshaw {
+      plateNumber
+    }
+  }
+}
+
+# Report: Incident & Damage Report
+query GetIncidentAnalysis($isResolved: Boolean) {
+  incidents(
+    where: { isResolved: { eq: $isResolved } }
+    orderBy: [{ incidentDate: DESC }]
+  ) {
+    type
+    description
+    isResolved
+    incidentDate
+    location
+    costIncurred
+    rickshaw {
+      plateNumber
+      model
+    }
+    operator {
+      name
+    }
+  }
+}
+
+
+# ==========================================
+# 3. OPERATOR ANALYTICS REPORTS
+# ==========================================
+
+# Report: Operator Reliability & Assignment History
+query GetAssignmentHistory {
+  assignments(orderBy: [{ startDate: DESC }]) {
+    id
+    startDate
+    endDate
+    operator {
+      operatorId
+      name
+      phoneNumber
+      isActive
+    }
+    rickshaw {
+      plateNumber
+      model
+    }
+  }
+}
+
+
+# ==========================================
+# 4. COMPLIANCE & RISK REPORTS
+# ==========================================
+
+# Report: Insurance Expiry Tracker
+# Pass the current date or a threshold date to flag upcoming expirations
+query GetInsuranceRisk($expiryThreshold: Date!) {
+  insuranceCovers(
+    where: { insuranceExpiry: { le: $expiryThreshold } }
+    orderBy: [{ insuranceExpiry: ASC }]
+  ) {
+    insuranceCompany
+    insurancePolicy
+    cost
+    startDate
+    insuranceExpiry
+    rickshaw {
+      plateNumber
+      model
+    }
+  }
+}
+
+# Get all historical and active assignments for a specific operator
+query GetAssignmentHistoryForOperator($operatorId: UUID!) @auth(level: PUBLIC) {
+  assignments(
+    where: { operator: { id: { eq: $operatorId } } }
+    orderBy: [{ startDate: DESC }]
+  ) {
+    id
+    startDate
+    endDate
+    rickshaw {
+      plateNumber
+      model
+      status
+    }
+  }
+}
+
+# Report: License Expiry Tracker
+query GetLicenseRisk($expiryThreshold: Date!) {
+  operators(
+    where: { licenseExpiry: { le: $expiryThreshold }, isActive: { eq: true } }
+    orderBy: [{ licenseExpiry: ASC }]
+  ) {
+    operatorId
+    name
+    licenseNumber
+    licenseExpiry
+    phoneNumber
+  }
+}

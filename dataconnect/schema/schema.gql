@@ -1,0 +1,132 @@
+# dataconnect/schema/schema.gql
+
+type User @table {
+  name: String!
+  email: String!
+  passwordHash: String!
+  role: String!
+  createdAt: Timestamp! @default(expr: "request.time")
+  isActive: Boolean @default(value: true)
+  lastLogin: Timestamp
+}
+
+type Rickshaw @table(key: ["plateNumber"]) {
+  plateNumber: String!
+  chassisNumber: String!
+  logbookNumber: String!
+  color: String
+  model: String
+  status: String!
+  createdAt: Timestamp! @default(expr: "request.time")
+  imageUrl: String
+  purchaseDate: Date
+  purchasePrice: Float
+  vendor: String
+  initialMileage: Int
+  purchaseDocumentUrl: String
+}
+
+type InsuranceCover @table {
+  rickshaw: Rickshaw!
+  insuranceCompany: String!
+  insurancePolicy: String!
+  cost: Float!
+  startDate: Date!
+  insuranceExpiry: Date!
+  insuranceDocumentUrl: String
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type Operator @table {
+  operatorId: String!
+  name: String!
+  licenseNumber: String!
+  licenseExpiry: Date!
+  isActive: Boolean! @default(value: true)
+  phoneNumber: String
+  avatarUrl: String
+  licenseDocumentUrl: String
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type Assignment @table {
+  id: UUID! @default(expr: "uuidV4()")
+  operator: Operator!
+  rickshaw: Rickshaw!
+  startDate: Date!
+  createdAt: Timestamp! @default(expr: "request.time")
+  endDate: Date
+}
+
+type Remittance @table {
+  id: UUID! @default(expr: "uuidV4()")
+  rickshaw: Rickshaw!
+  expectedAmount: Float!
+  amountPaid: Float!
+  paymentDate: Date!
+  mpesaTransactionId: String
+  mpesaConfirmationCode: String
+  senderPhoneNumber: String
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type Holiday @table(key: ["date"]) {
+  date: Date!
+  name: String!
+  description: String
+  isRecurringAnnually: Boolean! @default(value: true)
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type RemittanceSchedule @table {
+  id: UUID! @default(expr: "uuidV4()")
+  dayType: String!       # HOLIDAY | SUNDAY | SATURDAY | WEEKDAY | OVERRIDE
+  specificDate: Date     # null for recurring rules; set for one-off date overrides
+  expectedAmount: Float! # 0.0 for holidays / no-remittance days
+  note: String
+  effectiveFrom: Date!
+  effectiveTo: Date
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type RemittanceWaiver @table {
+  id: UUID! @default(expr: "uuidV4()")
+  rickshaw: Rickshaw!
+  waiverDate: Date!
+  reason: String!        # e.g. "Vehicle at garage – engine fault"
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type Expense @table {
+  id: UUID! @default(expr: "uuidV4()")
+  rickshaw: Rickshaw
+  description: String!
+  amount: Float!
+  expenseDate: Date!
+  category: String!
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type ServiceRecord @table {
+  rickshaw: Rickshaw!
+  serviceType: String!
+  description: String!
+  mileageAtService: Int!
+  cost: Float!
+  serviceDate: Date!
+  createdAt: Timestamp! @default(expr: "request.time")
+  mechanicName: String
+  receiptUrl: String
+}
+
+type Incident @table {
+  rickshaw: Rickshaw!
+  operator: Operator
+  type: String!
+  description: String!
+  isResolved: Boolean! @default(value: false)
+  incidentDate: Date!
+  createdAt: Timestamp! @default(expr: "request.time")
+  location: String
+  costIncurred: Float
+}

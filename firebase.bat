@@ -1,0 +1,1 @@
+gcloud storage buckets update gs://your-app-id.firebasestorage.app --cors-file=cors.json
